@@ -23,6 +23,8 @@
         @ended="activateNextMedia"
         @play="playing = true"
         @pause="playing = false"
+        @error="playing = false"
+        @emptied="playing = false"
         @timeupdate="onTimeUpdate"
         @durationchange="onDurationChange"
         @loadedmetadata="onDurationChange"

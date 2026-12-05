@@ -140,14 +140,49 @@ createApp({
       activeMedia.value = filteredMedia.value[index > 0 ? index - 1 : filteredMedia.value.length - 1];
     }
 
+    // Starts playback. If the element is wedged (play() neither resolves nor rejects, or resolves without the
+    // element actually playing; seen on Windows after device changes/sleep), reload the source at the current
+    // position and try again once.
+    function startPlayback(audio, retry = true) {
+      const watchdog = setTimeout(() => {
+        if (retry && audio.paused === false && audio.readyState < 3) return; // merely buffering
+        if (retry && (audio.paused || audio.currentTime === lastTime)) recover(audio);
+      }, 2000);
+      const lastTime = audio.currentTime;
+      audio.play().then(
+        () => clearTimeout(watchdog),
+        (err) => {
+          clearTimeout(watchdog);
+          if (err?.name === "AbortError") return; // superseded by a newer load/pause
+          console.warn("play() failed:", err);
+          if (retry) recover(audio);
+        },
+      );
+    }
+
+    function recover(audio) {
+      console.warn("Audio element unresponsive, reloading source");
+      const time = audio.currentTime;
+      audio.load();
+      audio.addEventListener(
+        "loadedmetadata",
+        () => {
+          audio.currentTime = time;
+          startPlayback(audio, false);
+        },
+        { once: true },
+      );
+    }
+
     function togglePlay() {
       const audio = audioRef.value;
       if (!activeMedia.value) {
         activateNextMedia();
       } else if (audio.paused) {
-        audio.play();
+        startPlayback(audio);
       } else {
         audio.pause();
+        playing.value = false;
       }
     }
 
@@ -313,7 +348,7 @@ createApp({
       activeMedia.value = media;
       nextTick(() => {
         audioRef.value.currentTime = chapter.start;
-        audioRef.value.play();
+        startPlayback(audioRef.value);
       });
     }
 
